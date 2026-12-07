@@ -179,6 +179,14 @@ table.grid th{background:var(--lgrey)}
    <button class="btn gray" onclick="cancelOff()">Cancel</button>
    <button class="btn gray" id="offUndo" style="display:none" onclick="undoOff()">Off hatao (galti se kiya tha)</button>
   </div>
+  <div class="box" id="hideBox" style="display:none">
+   <h2 id="hideTitle">Hide</h2>
+   <label>Kis mahine se hide karna hai</label>
+   <input id="hideMonth" type="month">
+   <p class="hint" style="margin-top:6px">Us mahine aur uske baad staff ka naam/detail kahi nahi aayega. Usse pehle ke mahine (jaise last month ke OFF din) waise hi close rahenge.</p>
+   <button class="btn" onclick="saveHide()">Hide Save</button>
+   <button class="btn gray" onclick="cancelHide()">Cancel</button>
+  </div>
   <div class="cw" style="max-width:none">
    <div class="ch" onclick="tgList()"><span>Staff List <span id="sCount" style="font-weight:normal;font-size:15px;color:#555"></span></span><span id="sArr">▼</span></div>
    <div class="box" id="sListBox" style="display:none;margin-bottom:0;border-top:0;border-radius:0"><div id="sList"></div></div>
@@ -348,19 +356,51 @@ function delStaff(id){
  save();renderStaff();
 }
 function openPeriod(s){return (s.off||[]).filter(function(p){return !p.to})[0]}
+function vis(s,ym){return !s.hide||ym<s.hide}
+function visL(ym){return db.staff.filter(function(s){return vis(s,ym)})}
+function liveL(){return db.staff.filter(function(s){return !s.hide})}
 function renderStaff(){
- var offc=db.staff.filter(function(s){return openPeriod(s)}).length;
- $('sCount').textContent=db.staff.length?'('+db.staff.length+(offc?', '+offc+' off':'')+')':'';
- if(!db.staff.length){$('sList').innerHTML='<div class="empty">Abhi koi staff nahi hai. Upar naam aur salary likh kar add karo.</div>';return}
- var h='<table class="list"><tr><th>#</th><th>Name</th><th class="r">Salary</th><th></th></tr>';
- db.staff.forEach(function(s,i){
-  var op=openPeriod(s),st='';
-  if(op)st+='<br><small style="color:#c00;font-weight:bold">OFF - '+fd(op.from)+' se</small>';
-  (s.off||[]).filter(function(p){return p.to}).forEach(function(p){st+='<br><small style="color:#777">Off tha: '+fd(p.from)+' se '+fd(p.to)+' tak</small>'});
-  h+='<tr><td>'+(i+1)+'</td><td>'+esc(s.name)+st+'</td><td class="r">'+s.salary+'</td><td class="r" style="white-space:nowrap">'+
-  '<button class="mini" onclick="editStaff(\''+s.id+'\')">Edit</button><button class="mini" onclick="offStaff(\''+s.id+'\')">'+(op?'On':'Off')+'</button><button class="mini del" onclick="delStaff(\''+s.id+'\')">Delete</button></td></tr>';
- });
- $('sList').innerHTML=h+'</table>';
+ var L=liveL(),HL=db.staff.filter(function(s){return s.hide});
+ var offc=L.filter(function(s){return openPeriod(s)}).length;
+ $('sCount').textContent=L.length?'('+L.length+(offc?', '+offc+' off':'')+')':'';
+ var h='';
+ if(!L.length){h='<div class="empty">Abhi koi staff nahi hai. Upar naam aur salary likh kar add karo.</div>'}
+ else{
+  h='<table class="list"><tr><th>#</th><th>Name</th><th class="r">Salary</th><th></th></tr>';
+  L.forEach(function(s,i){
+   var op=openPeriod(s),st='';
+   if(op)st+='<br><small style="color:#c00;font-weight:bold">OFF - '+fd(op.from)+' se</small>';
+   h+='<tr><td>'+(i+1)+'</td><td>'+esc(s.name)+st+'</td><td class="r">'+s.salary+'</td><td class="r" style="white-space:nowrap">'+
+   '<button class="mini" onclick="editStaff(\''+s.id+'\')">Edit</button><button class="mini" onclick="offStaff(\''+s.id+'\')">'+(op?'On':'Off')+'</button><button class="mini" onclick="hideStaff(\''+s.id+'\')">Hide</button><button class="mini del" onclick="delStaff(\''+s.id+'\')">Delete</button></td></tr>';
+  });
+  h+='</table>';
+ }
+ if(HL.length){
+  h+='<p class="hint" style="margin-top:14px"><a href="#" onclick="tgHid();return false">Hidden staff ('+HL.length+') '+(showHid?'▲':'▼')+'</a></p>';
+  if(showHid)h+='<table class="list">'+HL.map(function(s){return '<tr><td>'+esc(s.name)+'<br><small style="color:#777">'+mlabel(s.hide)+' se hide</small></td><td class="r"><button class="mini" onclick="unhideStaff(\''+s.id+'\')">Unhide</button></td></tr>'}).join('')+'</table>';
+ }
+ $('sList').innerHTML=h;
+}
+var showHid=false,hideId=null;
+function tgHid(){showHid=!showHid;renderStaff()}
+function hideStaff(id){
+ var s=db.staff.find(function(x){return x.id===id});hideId=id;
+ $('hideTitle').textContent=s.name+' - Hide karo';
+ $('hideMonth').value=today().slice(0,7);
+ $('hideBox').style.display='block';
+ $('hideBox').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function cancelHide(){hideId=null;$('hideBox').style.display='none'}
+function saveHide(){
+ var s=db.staff.find(function(x){return x.id===hideId});if(!s)return;
+ var ym=$('hideMonth').value;if(!ym){alert('Mahina chuno');return}
+ if(!confirm(s.name+' ko '+mlabel(ym)+' se hide karna hai?\n\n'+mlabel(ym)+' aur uske baad kahi bhi naam/detail nahi aayegi. Pichhle mahino ka hisab waise hi close rahega.'))return;
+ s.hide=ym;save();cancelHide();renderStaff();
+}
+function unhideStaff(id){
+ var s=db.staff.find(function(x){return x.id===id});
+ if(!confirm(s.name+' ko wapas Unhide karna hai?'))return;
+ delete s.hide;save();renderStaff();
 }
 var offId=null;
 function offStaff(id){
@@ -411,11 +451,11 @@ function tgList(){
 /* ---- Advance Entry ---- */
 function fillSelects(){
  var a=$('aStaff'),d=$('dStaff'),av=a.value,dv=d.value;
- var opts=db.staff.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join('');
+ var opts=liveL().map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join('');
  a.innerHTML=opts||'<option value="">-- pehle staff add karo --</option>';
  d.innerHTML=(db.staff.length?'<option value="all">Sabhi Staff</option>':'')+opts;
- if(av&&db.staff.some(function(s){return s.id===av}))a.value=av;
- if(dv&&(dv==='all'||db.staff.some(function(s){return s.id===dv})))d.value=dv;
+ if(av&&liveL().some(function(s){return s.id===av}))a.value=av;
+ if(dv&&(dv==='all'||liveL().some(function(s){return s.id===dv})))d.value=dv;
  if(!$('aDate').value)$('aDate').value=today();
 }
 function saveAdv(){
@@ -481,7 +521,7 @@ function stepDay(k){
 function renderAttDay(){
  var d=$('attDate').value||today(),rec=db.att[d]||{};
  if(!db.staff.length){$('attDay').innerHTML='<div class="empty">Pehle Staff Master me staff add karo.</div>';return}
- var act=db.staff.filter(function(s){return !isOff(s,d)}),off=db.staff.filter(function(s){return isOff(s,d)});
+ var vl=visL(d.slice(0,7)),act=vl.filter(function(s){return !isOff(s,d)}),off=vl.filter(function(s){return isOff(s,d)});
  var h=act.map(function(s){
   var v=rec[s.id]||'';
   return '<div class="att-row"><div class="nm">'+esc(s.name)+'</div>'+
@@ -498,7 +538,7 @@ function mark(sid,k){
 }
 function allPresent(){
  var d=$('attDate').value||today();db.att[d]=db.att[d]||{};
- db.staff.forEach(function(s){if(!isOff(s,d)&&!db.att[d][s.id])db.att[d][s.id]='P'});
+ visL(d.slice(0,7)).forEach(function(s){if(!isOff(s,d)&&!db.att[d][s.id])db.att[d][s.id]='P'});
  save();renderAttDay();renderAttMonth();
 }
 function renderAttMonth(){
@@ -508,7 +548,7 @@ function renderAttMonth(){
  g='<table class="grid"><tr><th>Staff</th>';
  for(var i=1;i<=n;i++)g+='<th>'+i+'</th>';
  g+='</tr>';
- db.staff.forEach(function(s){
+ visL(ym).forEach(function(s){
   var c={P:0,A:0,L:0,H:0},of=0,row='<tr><td>'+esc(s.name)+'</td>';
   for(var i=1;i<=n;i++){
    var dd=ym+'-'+pad(i),k;
@@ -597,7 +637,7 @@ function xlMaster(){
  var sh=new Sh(),r=1,t=0;sh.w[1]=28;sh.w[2]=14;sh.w[3]=26;
  sh.put(r,1,'STAFF MASTER',S.t);r+=2;
  sh.put(r,1,'Staff Name',S.hd);sh.put(r,2,'Salary',S.hd);sh.put(r,3,'Status',S.hd);r++;
- db.staff.forEach(function(s){
+ liveL().forEach(function(s){
   var op=openPeriod(s);
   sh.put(r,1,s.name,S.tx);sh.put(r,2,s.salary,S.nu);sh.put(r,3,op?'OFF - '+fd(op.from)+' se':'Active',S.tx);t+=s.salary;r++;
  });
@@ -612,7 +652,7 @@ function xlMonth(ym){
  sh.put(r,1,'ATTENDANCE',S.sec,W);r++;
  sh.put(r,1,'Staff Name',S.hd);for(i=1;i<=n;i++)sh.put(r,1+i,i,S.hd);
  sh.put(r,n+2,'P',S.hd);sh.put(r,n+3,'A',S.hd);sh.put(r,n+4,'L',S.hd);sh.put(r,n+5,'H',S.hd);sh.put(r,n+6,'Off',S.hd);r++;
- db.staff.forEach(function(s){
+ visL(ym).forEach(function(s){
   var c={P:0,A:0,L:0,H:0},of=0;sh.put(r,1,s.name,S.tx);
   for(var d=1;d<=n;d++){
    var dd=ym+'-'+pad(d),k;
@@ -626,7 +666,7 @@ function xlMonth(ym){
  sh.put(r,1,'ADVANCE ENTRY',S.sec,W);r++;
  sh.put(r,1,'Staff Name',S.hd);sh.put(r,2,'Date',S.hd,4);sh.put(r,6,'Amount',S.hd,4);sh.put(r,10,'Remarks',S.hd,12);r++;
  var ta=0;
- db.staff.forEach(function(s){advMonth(s.id,ym).forEach(function(e){
+ visL(ym).forEach(function(s){advMonth(s.id,ym).forEach(function(e){
   ta+=e.amt;sh.put(r,1,s.name,S.tx);sh.put(r,2,fd(e.date),S.ce,4);sh.put(r,6,e.amt,S.nu,4);sh.put(r,10,e.rem||'',S.tx,12);r++;
  })});
  sh.put(r,1,'TOTAL',S.tt);sh.put(r,2,'',S.tt,4);sh.put(r,6,ta,S.tn,4);sh.put(r,10,'',S.tt,12);r+=2;
@@ -642,7 +682,7 @@ function xlMonth(ym){
   sh.put(r,1,s.name,S.tx);V.forEach(function(x,j){sh.put(r,2+j*4,x,S.nu,4);if(typeof x==='number')T[j]+=x});r++;
  });
  sh.put(r,1,'TOTAL',S.tt);T.forEach(function(x,j){sh.put(r,2+j*4,x,S.tn,4)});
- var ofl=db.staff.filter(function(s){return !shown(s,ym)}).map(function(s){return s.name});
+ var ofl=visL(ym).filter(function(s){return !shown(s,ym)}).map(function(s){return s.name});
  if(ofl.length){r+=2;sh.put(r,1,'OFF (is mahine poora): '+ofl.join(', '),S.tx,W)}
  return sh;
 }
@@ -821,9 +861,9 @@ function isOff(s,d){return (s.off||[]).some(function(p){return d>=p.from&&(!p.to
 function offDays(s,ym){var c=0,n=dim(ym);for(var i=1;i<=n;i++){if(isOff(s,ym+'-'+pad(i)))c++}return c}
 function absOf(s,ym){var c=0,n=dim(ym);for(var i=1;i<=n;i++){var d=ym+'-'+pad(i),k=(db.att[d]||{})[s.id];if(isOff(s,d))c++;else if(k==='A')c++;else if(k==='H')c+=0.5}return c}
 function cut(s,days){return Math.min(s.salary,Math.round(s.salary/30*days))}
-function shown(s,ym){return offDays(s,ym)<dim(ym)||advMonth(s.id,ym).length>0}
+function shown(s,ym){return vis(s,ym)&&(offDays(s,ym)<dim(ym)||advMonth(s.id,ym).length>0)}
 function offNote(ym){
- var l=db.staff.filter(function(s){return !shown(s,ym)});
+ var l=visL(ym).filter(function(s){return !shown(s,ym)});
  return l.length?'<p class="hint">OFF (is mahine poora): '+l.map(function(s){return esc(s.name)}).join(', ')+'</p>':'';
 }
 function prevYm(ym){var p=ym.split('-'),y=+p[0],m=+p[1]-1;if(m<1){m=12;y--}return y+'-'+pad(m)}

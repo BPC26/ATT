@@ -167,6 +167,8 @@ table.grid th{background:var(--lgrey)}
    <input id="sName" placeholder="Staff Name">
    <label>Salary (per month)</label>
    <input id="sSal" type="number" inputmode="decimal" placeholder="Staff Salary">
+   <label>Remarks (staff ke baare me kuch likhna ho)</label>
+   <textarea id="sRem" rows="3" placeholder="Remarks"></textarea>
    <button class="btn" id="sBtn" onclick="saveStaff()">Staff Add</button>
    <button class="btn gray" id="sCancel" style="display:none" onclick="cancelEdit()">Cancel</button>
   </div>
@@ -330,21 +332,21 @@ function show(n){
 
 /* ---- Staff Master ---- */
 function saveStaff(){
- var name=$('sName').value.trim(), sal=num($('sSal').value);
+ var name=$('sName').value.trim(), sal=num($('sSal').value), rem=$('sRem').value.trim();
  if(!name){alert('Staff ka naam likho');return}
  if(sal<=0){alert('Salary likho');return}
- if(editId){var s=db.staff.find(function(x){return x.id===editId});s.name=name;s.salary=sal}
- else db.staff.push({id:uid(),name:name,salary:sal,absence:0});
+ if(editId){var s=db.staff.find(function(x){return x.id===editId});s.name=name;s.salary=sal;s.rem=rem}
+ else db.staff.push({id:uid(),name:name,salary:sal,absence:0,rem:rem});
  save();cancelEdit();renderStaff();
 }
 function editStaff(id){
  var s=db.staff.find(function(x){return x.id===id});editId=id;
- $('sName').value=s.name;$('sSal').value=s.salary;
+ $('sName').value=s.name;$('sSal').value=s.salary;$('sRem').value=s.rem||'';
  $('smTitle').textContent='Staff edit karo';$('sBtn').textContent='Update';$('sCancel').style.display='block';
  window.scrollTo(0,0);
 }
 function cancelEdit(){
- editId=null;$('sName').value='';$('sSal').value='';
+ editId=null;$('sName').value='';$('sSal').value='';$('sRem').value='';
  $('smTitle').textContent='Staff add karo';$('sBtn').textContent='Staff Add';$('sCancel').style.display='none';
 }
 function delStaff(id){
@@ -370,7 +372,7 @@ function renderStaff(){
   L.forEach(function(s,i){
    var op=openPeriod(s),st='';
    if(op)st+='<br><small style="color:#c00;font-weight:bold">OFF - '+fd(op.from)+' se</small>';
-   h+='<tr><td>'+(i+1)+'</td><td>'+esc(s.name)+st+'</td><td class="r">'+s.salary+'</td><td class="r" style="white-space:nowrap">'+
+   h+='<tr><td>'+(i+1)+'</td><td>'+esc(s.name)+st+(s.rem?'<br><small style="color:#555;white-space:pre-wrap">'+esc(s.rem)+'</small>':'')+'</td><td class="r">'+s.salary+'</td><td class="r" style="white-space:nowrap">'+
    '<button class="mini" onclick="editStaff(\''+s.id+'\')">Edit</button><button class="mini" onclick="offStaff(\''+s.id+'\')">'+(op?'On':'Off')+'</button><button class="mini" onclick="hideStaff(\''+s.id+'\')">Hide</button><button class="mini del" onclick="delStaff(\''+s.id+'\')">Delete</button></td></tr>';
   });
   h+='</table>';

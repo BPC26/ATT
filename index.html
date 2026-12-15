@@ -167,8 +167,11 @@ table.grid th{background:var(--lgrey)}
    <input id="sName" placeholder="Staff Name">
    <label>Salary (per month)</label>
    <input id="sSal" type="number" inputmode="decimal" placeholder="Staff Salary">
-   <label>Remarks (staff ke baare me kuch likhna ho)</label>
-   <textarea id="sRem" rows="3" placeholder="Remarks"></textarea>
+   <div id="sFromBox" style="display:none">
+    <label>Naya salary kis mahine se lagu ho?</label>
+    <input id="sFrom" type="month">
+    <p class="hint" style="margin-top:6px">Is mahine se aage nayi salary lagegi. Pichle mahine ka hisab purani salary se hi rahega.</p>
+   </div>
    <button class="btn" id="sBtn" onclick="saveStaff()">Staff Add</button>
    <button class="btn gray" id="sCancel" style="display:none" onclick="cancelEdit()">Cancel</button>
   </div>
@@ -181,36 +184,29 @@ table.grid th{background:var(--lgrey)}
    <button class="btn gray" onclick="cancelOff()">Cancel</button>
    <button class="btn gray" id="offUndo" style="display:none" onclick="undoOff()">Off hatao (galti se kiya tha)</button>
   </div>
-  <div class="box" id="hideBox" style="display:none">
-   <h2 id="hideTitle">Hide</h2>
-   <label>Kis mahine se hide karna hai</label>
-   <input id="hideMonth" type="month">
-   <p class="hint" style="margin-top:6px">Us mahine aur uske baad staff ka naam/detail kahi nahi aayega. Usse pehle ke mahine (jaise last month ke OFF din) waise hi close rahenge.</p>
-   <button class="btn" onclick="saveHide()">Hide Save</button>
-   <button class="btn gray" onclick="cancelHide()">Cancel</button>
-  </div>
   <div class="cw" style="max-width:none">
    <div class="ch" onclick="tgList()"><span>Staff List <span id="sCount" style="font-weight:normal;font-size:15px;color:#555"></span></span><span id="sArr">▼</span></div>
-   <div class="box" id="sListBox" style="display:none;margin-bottom:0;border-top:0;border-radius:0"><div id="sList"></div></div>
+   <div class="box" id="sListBox" style="display:none;margin-bottom:0;border-top:0;border-radius:0"><label>Mahina chuno (us mahine ki salary dikhegi)</label><input id="sMonth" type="month" onchange="renderStaff()" style="margin-bottom:10px"><div id="sList"></div></div>
   </div>
  </div>
 
  <!-- 2. ADVANCE ENTRY BOOK -->
  <div class="panel" id="p2">
   <div class="box">
-   <h2>Advance Entry</h2>
+   <h2 id="aTitle">Advance Entry</h2>
    <label>Staff</label>
    <select id="aStaff" onchange="renderAdv()"></select>
    <div class="row2">
-    <div><label>Date</label><input id="aDate" type="date"></div>
+    <div><label>Date</label><input id="aDate" type="date" onchange="advDate=this.value"></div>
     <div><label>Amount</label><input id="aAmt" type="number" inputmode="decimal" placeholder="0"></div>
    </div>
    <label>Remarks (jo likhna ho)</label>
    <input id="aRem" type="text" placeholder="Remarks">
-   <button class="btn" onclick="saveAdv()">Advance Save</button>
+   <button class="btn" id="aBtn" onclick="saveAdv()">Advance Save</button>
+   <button class="btn gray" id="aCancel" style="display:none" onclick="cancelAdv()">Cancel</button>
   </div>
   <div class="box">
-   <h2>Advance Book</h2>
+   <h2>Staff Card</h2>
    <input id="aMonth" type="month" onchange="renderAdv()" style="margin-bottom:10px">
    <div id="aList"></div>
   </div>
@@ -293,7 +289,7 @@ table.grid th{background:var(--lgrey)}
 
 <script>
 var KEY='staff_hisab_v1', db={staff:[],adv:[],att:{}}, editId=null;
-function load(){try{var s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){}if(!db.att)db.att={}}
+function load(){try{var s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){}if(!db.att)db.att={};if(!db.absAmt)db.absAmt={}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
 function $(id){return document.getElementById(id)}
 /* Android app bridge (APK me file save aur print ke liye; browser me normal chalta hai) */
@@ -332,21 +328,33 @@ function show(n){
 
 /* ---- Staff Master ---- */
 function saveStaff(){
- var name=$('sName').value.trim(), sal=num($('sSal').value), rem=$('sRem').value.trim();
+ var name=$('sName').value.trim(), sal=num($('sSal').value);
  if(!name){alert('Staff ka naam likho');return}
  if(sal<=0){alert('Salary likho');return}
- if(editId){var s=db.staff.find(function(x){return x.id===editId});s.name=name;s.salary=sal;s.rem=rem}
- else db.staff.push({id:uid(),name:name,salary:sal,absence:0,rem:rem});
+ if(editId){
+  var s=db.staff.find(function(x){return x.id===editId});s.name=name;
+  var fm=$('sFrom').value||today().slice(0,7);
+  if(sal!==salOf(s,fm)){
+   if(!s.hist)s.hist=[{from:'0000-00',sal:s.salary}];
+   s.hist=s.hist.filter(function(h){return h.from!==fm});
+   s.hist.push({from:fm,sal:sal});
+   s.hist.sort(function(a,b){return a.from<b.from?-1:a.from>b.from?1:0});
+   s.hist=s.hist.filter(function(h,i,a){return i===0||h.sal!==a[i-1].sal});
+  }
+  s.salary=salOf(s,today().slice(0,7));
+ }
+ else db.staff.push({id:uid(),name:name,salary:sal,absence:0});
  save();cancelEdit();renderStaff();
 }
 function editStaff(id){
  var s=db.staff.find(function(x){return x.id===id});editId=id;
- $('sName').value=s.name;$('sSal').value=s.salary;$('sRem').value=s.rem||'';
+ $('sName').value=s.name;var em=$('sMonth').value||today().slice(0,7);$('sSal').value=salOf(s,em);
+ $('sFrom').value=em;$('sFromBox').style.display='block';
  $('smTitle').textContent='Staff edit karo';$('sBtn').textContent='Update';$('sCancel').style.display='block';
  window.scrollTo(0,0);
 }
 function cancelEdit(){
- editId=null;$('sName').value='';$('sSal').value='';$('sRem').value='';
+ editId=null;$('sName').value='';$('sSal').value='';$('sFromBox').style.display='none';
  $('smTitle').textContent='Staff add karo';$('sBtn').textContent='Staff Add';$('sCancel').style.display='none';
 }
 function delStaff(id){
@@ -354,55 +362,26 @@ function delStaff(id){
  if(!confirm(s.name+' ko delete karna hai? Uske saare advance bhi delete ho jayenge.'))return;
  db.staff=db.staff.filter(function(x){return x.id!==id});
  db.adv=db.adv.filter(function(x){return x.sid!==id});
+ Object.keys(db.absAmt||{}).forEach(function(k){if(k.indexOf(id+'|')===0)delete db.absAmt[k]});
  Object.keys(db.att).forEach(function(d){delete db.att[d][id]});
  save();renderStaff();
 }
 function openPeriod(s){return (s.off||[]).filter(function(p){return !p.to})[0]}
-function vis(s,ym){return !s.hide||ym<s.hide}
-function visL(ym){return db.staff.filter(function(s){return vis(s,ym)})}
-function liveL(){return db.staff.filter(function(s){return !s.hide})}
 function renderStaff(){
- var L=liveL(),HL=db.staff.filter(function(s){return s.hide});
- var offc=L.filter(function(s){return openPeriod(s)}).length;
- $('sCount').textContent=L.length?'('+L.length+(offc?', '+offc+' off':'')+')':'';
- var h='';
- if(!L.length){h='<div class="empty">Abhi koi staff nahi hai. Upar naam aur salary likh kar add karo.</div>'}
- else{
-  h='<table class="list"><tr><th>#</th><th>Name</th><th class="r">Salary</th><th></th></tr>';
-  L.forEach(function(s,i){
-   var op=openPeriod(s),st='';
-   if(op)st+='<br><small style="color:#c00;font-weight:bold">OFF - '+fd(op.from)+' se</small>';
-   h+='<tr><td>'+(i+1)+'</td><td>'+esc(s.name)+st+(s.rem?'<br><small style="color:#555;white-space:pre-wrap">'+esc(s.rem)+'</small>':'')+'</td><td class="r">'+s.salary+'</td><td class="r" style="white-space:nowrap">'+
-   '<button class="mini" onclick="editStaff(\''+s.id+'\')">Edit</button><button class="mini" onclick="offStaff(\''+s.id+'\')">'+(op?'On':'Off')+'</button><button class="mini" onclick="hideStaff(\''+s.id+'\')">Hide</button><button class="mini del" onclick="delStaff(\''+s.id+'\')">Delete</button></td></tr>';
-  });
-  h+='</table>';
- }
- if(HL.length){
-  h+='<p class="hint" style="margin-top:14px"><a href="#" onclick="tgHid();return false">Hidden staff ('+HL.length+') '+(showHid?'▲':'▼')+'</a></p>';
-  if(showHid)h+='<table class="list">'+HL.map(function(s){return '<tr><td>'+esc(s.name)+'<br><small style="color:#777">'+mlabel(s.hide)+' se hide</small></td><td class="r"><button class="mini" onclick="unhideStaff(\''+s.id+'\')">Unhide</button></td></tr>'}).join('')+'</table>';
- }
- $('sList').innerHTML=h;
-}
-var showHid=false,hideId=null;
-function tgHid(){showHid=!showHid;renderStaff()}
-function hideStaff(id){
- var s=db.staff.find(function(x){return x.id===id});hideId=id;
- $('hideTitle').textContent=s.name+' - Hide karo';
- $('hideMonth').value=today().slice(0,7);
- $('hideBox').style.display='block';
- $('hideBox').scrollIntoView({behavior:'smooth',block:'start'});
-}
-function cancelHide(){hideId=null;$('hideBox').style.display='none'}
-function saveHide(){
- var s=db.staff.find(function(x){return x.id===hideId});if(!s)return;
- var ym=$('hideMonth').value;if(!ym){alert('Mahina chuno');return}
- if(!confirm(s.name+' ko '+mlabel(ym)+' se hide karna hai?\n\n'+mlabel(ym)+' aur uske baad kahi bhi naam/detail nahi aayegi. Pichhle mahino ka hisab waise hi close rahega.'))return;
- s.hide=ym;save();cancelHide();renderStaff();
-}
-function unhideStaff(id){
- var s=db.staff.find(function(x){return x.id===id});
- if(!confirm(s.name+' ko wapas Unhide karna hai?'))return;
- delete s.hide;save();renderStaff();
+ if(!$('sMonth').value)$('sMonth').value=today().slice(0,7);
+ var sm=$('sMonth').value;
+ var offc=db.staff.filter(function(s){return openPeriod(s)}).length;
+ $('sCount').textContent=db.staff.length?'('+db.staff.length+(offc?', '+offc+' off':'')+')':'';
+ if(!db.staff.length){$('sList').innerHTML='<div class="empty">Abhi koi staff nahi hai. Upar naam aur salary likh kar add karo.</div>';return}
+ var h='<table class="list"><tr><th>#</th><th>Name</th><th class="r">Salary</th><th></th></tr>';
+ db.staff.forEach(function(s,i){
+  var op=openPeriod(s),st='';
+  if(op)st+='<br><small style="color:#c00;font-weight:bold">OFF - '+fd(op.from)+' se</small>';
+  (s.off||[]).filter(function(p){return p.to}).forEach(function(p){st+='<br><small style="color:#777">Off tha: '+fd(p.from)+' se '+fd(p.to)+' tak</small>'});
+  h+='<tr><td>'+(i+1)+'</td><td>'+esc(s.name)+st+'</td><td class="r">'+salOf(s,sm)+'</td><td class="r" style="white-space:nowrap">'+
+  '<button class="mini" onclick="editStaff(\''+s.id+'\')">Edit</button><button class="mini" onclick="offStaff(\''+s.id+'\')">'+(op?'On':'Off')+'</button><button class="mini del" onclick="delStaff(\''+s.id+'\')">Delete</button></td></tr>';
+ });
+ $('sList').innerHTML=h+'</table>';
 }
 var offId=null;
 function offStaff(id){
@@ -453,11 +432,11 @@ function tgList(){
 /* ---- Advance Entry ---- */
 function fillSelects(){
  var a=$('aStaff'),d=$('dStaff'),av=a.value,dv=d.value;
- var opts=liveL().map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join('');
+ var opts=db.staff.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join('');
  a.innerHTML=opts||'<option value="">-- pehle staff add karo --</option>';
  d.innerHTML=(db.staff.length?'<option value="all">Sabhi Staff</option>':'')+opts;
- if(av&&liveL().some(function(s){return s.id===av}))a.value=av;
- if(dv&&(dv==='all'||liveL().some(function(s){return s.id===dv})))d.value=dv;
+ if(av&&db.staff.some(function(s){return s.id===av}))a.value=av;
+ if(dv&&(dv==='all'||db.staff.some(function(s){return s.id===dv})))d.value=dv;
  if(!$('aDate').value)$('aDate').value=today();
 }
 function saveAdv(){
@@ -465,22 +444,36 @@ function saveAdv(){
  if(!sid){alert('Pehle staff chuno');return}
  if(!date){alert('Date chuno');return}
  if(amt<=0){alert('Amount likho');return}
- var rem=$('aRem').value.trim(),e={id:uid(),sid:sid,date:date,amt:amt};if(rem)e.rem=rem;db.adv.push(e);
- save();$('aAmt').value='';$('aRem').value='';$('aMonth').value=date.slice(0,7);renderAdv();
+ var rem=$('aRem').value.trim();
+ if(advEditId){
+  var x=db.adv.find(function(y){return y.id===advEditId});
+  if(x){x.sid=sid;x.date=date;x.amt=amt;if(rem)x.rem=rem;else delete x.rem}
+ }else{var e={id:uid(),sid:sid,date:date,amt:amt};if(rem)e.rem=rem;db.adv.push(e)}
+ save();cancelAdv();$('aMonth').value=date.slice(0,7);renderAdv();
+}
+var advEditId=null,advDate='';
+function editAdv(id){
+ var e=db.adv.find(function(x){return x.id===id});if(!e)return;
+ advEditId=id;$('aStaff').value=e.sid;$('aDate').value=e.date;$('aAmt').value=e.amt;$('aRem').value=e.rem||'';
+ $('aTitle').textContent='Advance edit karo';$('aBtn').textContent='Update';$('aCancel').style.display='block';
+ window.scrollTo(0,0);
+}
+function cancelAdv(){
+ advEditId=null;$('aAmt').value='';$('aRem').value='';$('aDate').value=advDate||today();
+ $('aTitle').textContent='Advance Entry';$('aBtn').textContent='Advance Save';$('aCancel').style.display='none';
 }
 function delAdv(id){
  if(!confirm('Ye entry delete karni hai?'))return;
+ if(advEditId===id)cancelAdv();
  db.adv=db.adv.filter(function(x){return x.id!==id});save();renderAdv();
 }
 function advOf(sid){return db.adv.filter(function(x){return x.sid===sid}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0})}
 function renderAdv(){
  var sid=$('aStaff').value,ym=$('aMonth').value||today().slice(0,7);
  if(!sid){$('aList').innerHTML='<div class="empty">Staff Master me staff add karo.</div>';return}
- var l=advMonth(sid,ym);
- if(!l.length){$('aList').innerHTML='<div class="empty">'+mlabel(ym)+' me is staff ka koi advance nahi hai.</div>';return}
- var t=0,h='<table class="list"><tr><th>Date</th><th class="r">Amount</th><th></th></tr>';
- l.forEach(function(e){t+=e.amt;h+='<tr><td>'+fd(e.date)+(e.rem?'&nbsp; <span class="rm">'+esc(e.rem)+'</span>':'')+'</td><td class="r">'+e.amt+'</td><td class="r"><button class="mini del" onclick="delAdv(\''+e.id+'\')">Delete</button></td></tr>'});
- $('aList').innerHTML=h+'<tr class="tot"><td>Total</td><td class="r">'+t+'</td><td></td></tr></table>';
+ var s=db.staff.find(function(x){return x.id===sid});
+ if(!s){$('aList').innerHTML='';return}
+ $('aList').innerHTML=card(s,ym,true);
 }
 
 /* ---- Attendance ---- */
@@ -523,7 +516,7 @@ function stepDay(k){
 function renderAttDay(){
  var d=$('attDate').value||today(),rec=db.att[d]||{};
  if(!db.staff.length){$('attDay').innerHTML='<div class="empty">Pehle Staff Master me staff add karo.</div>';return}
- var vl=visL(d.slice(0,7)),act=vl.filter(function(s){return !isOff(s,d)}),off=vl.filter(function(s){return isOff(s,d)});
+ var act=db.staff.filter(function(s){return !isOff(s,d)}),off=db.staff.filter(function(s){return isOff(s,d)});
  var h=act.map(function(s){
   var v=rec[s.id]||'';
   return '<div class="att-row"><div class="nm">'+esc(s.name)+'</div>'+
@@ -540,7 +533,7 @@ function mark(sid,k){
 }
 function allPresent(){
  var d=$('attDate').value||today();db.att[d]=db.att[d]||{};
- visL(d.slice(0,7)).forEach(function(s){if(!isOff(s,d)&&!db.att[d][s.id])db.att[d][s.id]='P'});
+ db.staff.forEach(function(s){if(!isOff(s,d)&&!db.att[d][s.id])db.att[d][s.id]='P'});
  save();renderAttDay();renderAttMonth();
 }
 function renderAttMonth(){
@@ -550,7 +543,7 @@ function renderAttMonth(){
  g='<table class="grid"><tr><th>Staff</th>';
  for(var i=1;i<=n;i++)g+='<th>'+i+'</th>';
  g+='</tr>';
- visL(ym).forEach(function(s){
+ db.staff.forEach(function(s){
   var c={P:0,A:0,L:0,H:0},of=0,row='<tr><td>'+esc(s.name)+'</td>';
   for(var i=1;i<=n;i++){
    var dd=ym+'-'+pad(i),k;
@@ -639,9 +632,9 @@ function xlMaster(){
  var sh=new Sh(),r=1,t=0;sh.w[1]=28;sh.w[2]=14;sh.w[3]=26;
  sh.put(r,1,'STAFF MASTER',S.t);r+=2;
  sh.put(r,1,'Staff Name',S.hd);sh.put(r,2,'Salary',S.hd);sh.put(r,3,'Status',S.hd);r++;
- liveL().forEach(function(s){
+ db.staff.forEach(function(s){
   var op=openPeriod(s);
-  sh.put(r,1,s.name,S.tx);sh.put(r,2,s.salary,S.nu);sh.put(r,3,op?'OFF - '+fd(op.from)+' se':'Active',S.tx);t+=s.salary;r++;
+  sh.put(r,1,s.name,S.tx);sh.put(r,2,salOf(s,today().slice(0,7)),S.nu);sh.put(r,3,op?'OFF - '+fd(op.from)+' se':'Active',S.tx);t+=salOf(s,today().slice(0,7));r++;
  });
  sh.put(r,1,'TOTAL',S.tt);sh.put(r,2,t,S.tn);sh.put(r,3,'',S.tt);
  return sh;
@@ -654,7 +647,7 @@ function xlMonth(ym){
  sh.put(r,1,'ATTENDANCE',S.sec,W);r++;
  sh.put(r,1,'Staff Name',S.hd);for(i=1;i<=n;i++)sh.put(r,1+i,i,S.hd);
  sh.put(r,n+2,'P',S.hd);sh.put(r,n+3,'A',S.hd);sh.put(r,n+4,'L',S.hd);sh.put(r,n+5,'H',S.hd);sh.put(r,n+6,'Off',S.hd);r++;
- visL(ym).forEach(function(s){
+ db.staff.forEach(function(s){
   var c={P:0,A:0,L:0,H:0},of=0;sh.put(r,1,s.name,S.tx);
   for(var d=1;d<=n;d++){
    var dd=ym+'-'+pad(d),k;
@@ -668,7 +661,7 @@ function xlMonth(ym){
  sh.put(r,1,'ADVANCE ENTRY',S.sec,W);r++;
  sh.put(r,1,'Staff Name',S.hd);sh.put(r,2,'Date',S.hd,4);sh.put(r,6,'Amount',S.hd,4);sh.put(r,10,'Remarks',S.hd,12);r++;
  var ta=0;
- visL(ym).forEach(function(s){advMonth(s.id,ym).forEach(function(e){
+ db.staff.forEach(function(s){advMonth(s.id,ym).forEach(function(e){
   ta+=e.amt;sh.put(r,1,s.name,S.tx);sh.put(r,2,fd(e.date),S.ce,4);sh.put(r,6,e.amt,S.nu,4);sh.put(r,10,e.rem||'',S.tx,12);r++;
  })});
  sh.put(r,1,'TOTAL',S.tt);sh.put(r,2,'',S.tt,4);sh.put(r,6,ta,S.tn,4);sh.put(r,10,'',S.tt,12);r+=2;
@@ -679,12 +672,12 @@ function xlMonth(ym){
  var T=[0,0,0,0,0,0];
  db.staff.filter(function(s){return shown(s,ym)}).forEach(function(s){
   var adv=0;advMonth(s.id,ym).forEach(function(e){adv+=e.amt});
-  var d=absOf(s,ym),am=cut(s,d),bal=s.salary-am-adv,lb=lastBal(s,ym);
-  var V=[s.salary,d,am,adv,bal,lb===null?'-':lb];
+  var d=absOf(s,ym),am=cut(s,d,ym),bal=salOf(s,ym)-am-adv,lb=lastBal(s,ym);
+  var V=[salOf(s,ym),d,am,adv,bal,lb===null?'-':lb];
   sh.put(r,1,s.name,S.tx);V.forEach(function(x,j){sh.put(r,2+j*4,x,S.nu,4);if(typeof x==='number')T[j]+=x});r++;
  });
  sh.put(r,1,'TOTAL',S.tt);T.forEach(function(x,j){sh.put(r,2+j*4,x,S.tn,4)});
- var ofl=visL(ym).filter(function(s){return !shown(s,ym)}).map(function(s){return s.name});
+ var ofl=db.staff.filter(function(s){return !shown(s,ym)}).map(function(s){return s.name});
  if(ofl.length){r+=2;sh.put(r,1,'OFF (is mahine poora): '+ofl.join(', '),S.tx,W)}
  return sh;
 }
@@ -731,7 +724,7 @@ function bkRestore(txt){
  var d=o&&o.data?o.data:o;
  if(!d||!Array.isArray(d.staff)||!Array.isArray(d.adv)){alert('Ye staff hisab ka backup nahi lagta.');return}
  if(!confirm('Abhi ka saara data hat kar backup ka data aa jayega ('+d.staff.length+' staff). Aage badho?'))return;
- db={staff:d.staff,adv:d.adv,att:d.att||{},psize:d.psize};
+ db={staff:d.staff,adv:d.adv,att:d.att||{},absAmt:d.absAmt||{},psize:d.psize};
  save();$('bkText').value='';cancelEdit();renderStaff();alert('Restore ho gaya.');
 }
 
@@ -812,15 +805,16 @@ function setMode(m){
  renderDb();
 }
 function mlabel(ym){var mn=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],p=ym.split('-');return mn[+p[1]-1]+' '+p[0]}
-function slist(ym){
- var td=0,tm=0,ta=0,tb=0,tl=0,h='<div class="sl"><table><tr><td class="ti" colspan="6">SALARY LIST - '+mlabel(ym)+'</td></tr><tr><th>Staff Name</th><th>Absence (Day)</th><th>Amount</th><th>Advance</th><th>Balance</th><th>Last Month Balance</th></tr>';
+function slist(ym,pr){
+ var nc=pr?5:6;
+ var td=0,tm=0,ta=0,tb=0,tl=0,h='<div class="sl"><table><tr><td class="ti" colspan="'+nc+'">SALARY LIST - '+mlabel(ym)+'</td></tr><tr><th>Staff Name</th><th>Absence (Day)</th><th>Amount</th><th>Advance</th><th>Balance</th>'+(pr?'':'<th>Last Month Balance</th>')+'</tr>';
  db.staff.filter(function(s){return shown(s,ym)}).forEach(function(s){
   var adv=0;advMonth(s.id,ym).forEach(function(e){adv+=e.amt});
-  var d=absOf(s,ym),am=cut(s,d),bal=s.salary-am-adv,lb=lastBal(s,ym);
+  var d=absOf(s,ym),am=cut(s,d,ym),bal=salOf(s,ym)-am-adv,lb=lastBal(s,ym);
   td+=d;tm+=am;ta+=adv;tb+=bal;if(lb!==null)tl+=lb;
-  h+='<tr><td>'+esc(s.name)+'</td><td>'+d+'</td><td>'+am+'</td><td>'+adv+'</td><td>'+bal+'</td><td>'+(lb===null?'-':lb)+'</td></tr>';
+  h+='<tr><td>'+esc(s.name)+'</td><td>'+d+'</td><td>'+am+'</td><td>'+adv+'</td><td>'+bal+'</td>'+(pr?'':'<td>'+(lb===null?'-':lb)+'</td>')+'</tr>';
  });
- return h+'<tr class="tt"><td>TOTAL</td><td>'+td+'</td><td>'+tm+'</td><td>'+ta+'</td><td>'+tb+'</td><td>'+tl+'</td></tr></table>'+offNote(ym)+'</div>';
+ return h+'<tr class="tt"><td>TOTAL</td><td>'+td+'</td><td>'+tm+'</td><td>'+ta+'</td><td>'+tb+'</td>'+(pr?'':'<td>'+tl+'</td>')+'</tr></table>'+offNote(ym)+'</div>';
 }
 
 /* ---- Print ---- */
@@ -840,7 +834,7 @@ function printDb(){
  if(!db.staff.length){alert('Pehle staff add karo');return}
  var ym=$('dMonth').value||today().slice(0,7),pa=$('printArea');
  pa.className='pst';
- if(dMode==='list'){pa.style.gridTemplateColumns='1fr';pa.innerHTML='<div style="grid-column:1/-1">'+slist(ym)+'</div>';document.body.classList.add('printdb');window.print();return}
+ if(dMode==='list'){pa.style.gridTemplateColumns='1fr';pa.innerHTML='<div style="grid-column:1/-1">'+slist(ym,true)+'</div>';document.body.classList.add('printdb');window.print();return}
  var sv=$('dStaff').value,L=db.staff.filter(function(x){return (sv==='all'||x.id===sv)&&shown(x,ym)});if(!L.length){alert('Is mahine me print karne ke liye koi staff nahi (sab OFF hain).');return}
  pa.innerHTML=L.map(function(s){return card(s,ym)}).join('');
  var hs=[].map.call(pa.querySelectorAll('.card'),function(e){return e.offsetHeight});
@@ -862,15 +856,40 @@ window.onafterprint=function(){document.body.classList.remove('printdb')};
 function isOff(s,d){return (s.off||[]).some(function(p){return d>=p.from&&(!p.to||d<p.to)})}
 function offDays(s,ym){var c=0,n=dim(ym);for(var i=1;i<=n;i++){if(isOff(s,ym+'-'+pad(i)))c++}return c}
 function absOf(s,ym){var c=0,n=dim(ym);for(var i=1;i<=n;i++){var d=ym+'-'+pad(i),k=(db.att[d]||{})[s.id];if(isOff(s,d))c++;else if(k==='A')c++;else if(k==='H')c+=0.5}return c}
-function cut(s,days){return Math.min(s.salary,Math.round(s.salary/30*days))}
-function shown(s,ym){return vis(s,ym)&&(offDays(s,ym)<dim(ym)||advMonth(s.id,ym).length>0)}
+function salOf(s,ym){
+ if(!s.hist||!s.hist.length)return s.salary;
+ var v=s.hist[0].sal;
+ s.hist.forEach(function(h){if(h.from<=ym)v=h.sal});
+ return v;
+}
+function sHist(s){
+ if(!s.hist||s.hist.length<2)return '';
+ var o='';
+ s.hist.forEach(function(h,i){if(i>0)o+='<br><small style="color:#777">'+h.sal+' - '+mlabel(h.from)+' se</small>'});
+ return o;
+}
+function hasAbsAmt(s,ym){return db.absAmt&&db.absAmt[s.id+'|'+ym]!==undefined}
+function editAbs(sid,ym){
+ var s=db.staff.find(function(x){return x.id===sid});if(!s)return;
+ if(!db.absAmt)db.absAmt={};
+ var auto=hasAbsAmt(s,ym)?null:cut(s,absOf(s,ym),ym);
+ var cur=cut(s,absOf(s,ym),ym);
+ var v=prompt('Absence amount ('+mlabel(ym)+') - naya amount likho.\nKhali chhodo to automatic calculation wapas aa jayega.',cur);
+ if(v===null)return;
+ v=v.trim();
+ if(v===''){delete db.absAmt[sid+'|'+ym]}
+ else{var n=Number(v);if(isNaN(n)||n<0){alert('Sahi amount likho.');return}db.absAmt[sid+'|'+ym]=Math.round(n)}
+ save();renderAll();
+}
+function cut(s,days,ym){if(hasAbsAmt(s,ym))return db.absAmt[s.id+'|'+ym];var sl=salOf(s,ym);return Math.min(sl,Math.round(sl/30*days))}
+function shown(s,ym){return offDays(s,ym)<dim(ym)||advMonth(s.id,ym).length>0}
 function offNote(ym){
- var l=visL(ym).filter(function(s){return !shown(s,ym)});
+ var l=db.staff.filter(function(s){return !shown(s,ym)});
  return l.length?'<p class="hint">OFF (is mahine poora): '+l.map(function(s){return esc(s.name)}).join(', ')+'</p>':'';
 }
 function prevYm(ym){var p=ym.split('-'),y=+p[0],m=+p[1]-1;if(m<1){m=12;y--}return y+'-'+pad(m)}
 function advMonth(sid,ym){return advOf(sid).filter(function(e){return e.date.slice(0,7)===ym})}
-function balOf(s,ym){var a=0;advMonth(s.id,ym).forEach(function(e){a+=e.amt});return s.salary-cut(s,absOf(s,ym))-a}
+function balOf(s,ym){var a=0;advMonth(s.id,ym).forEach(function(e){a+=e.amt});return salOf(s,ym)-cut(s,absOf(s,ym),ym)-a}
 function hasData(sid,ym){
  return db.adv.some(function(e){return e.sid===sid&&e.date.slice(0,7)===ym})||Object.keys(db.att).some(function(d){return d.slice(0,7)===ym&&db.att[d][sid]});
 }
@@ -890,21 +909,21 @@ function absDetail(s,ym){
  });
  return parts.join(' | ');
 }
-function card(s,ym){
+function card(s,ym,ed){
  var l=advMonth(s.id,ym),adv=0;l.forEach(function(e){adv+=e.amt});
- var ad=absOf(s,ym),ab=cut(s,ad),bal=s.salary-ab-adv,lb=lastBal(s,ym);
+ var ad=absOf(s,ym),ab=cut(s,ad,ym),bal=salOf(s,ym)-ab-adv,lb=lastBal(s,ym);
  var h='<div class="card"><table>'+
  '<tr><td class="name" colspan="2">'+esc(s.name)+'</td></tr>'+
- '<tr class="g"><td>Salary</td><td>'+s.salary+'</td></tr>'+
- '<tr class="g"><td>Absence '+ad+'</td><td>'+ab+'</td></tr>'+(absDetail(s,ym)?'<tr class="ad"><td colspan="2">'+esc(absDetail(s,ym))+'</td></tr>':'')+
+ '<tr class="g"><td>Salary</td><td>'+salOf(s,ym)+'</td></tr>'+
+ '<tr class="g"><td>Absence '+ad+'</td><td>'+ab+(ed?'<br><button class="mini" style="margin:3px 0 0" onclick="editAbs(\''+s.id+'\',\''+ym+'\')">Edit</button>'+(hasAbsAmt(s,ym)?'<br><small style="color:#b45309">(edited)</small>':''):'')+'</td></tr>'+(absDetail(s,ym)?'<tr class="ad"><td colspan="2">'+esc(absDetail(s,ym))+'</td></tr>':'')+
  '<tr class="g"><td>advance</td><td>'+adv+'</td></tr>'+
  '<tr class="bal"><td>BALANCE PAYBLE</td><td>'+bal+'</td></tr>'+
- '<tr class="total"><td>TOTAL</td><td>'+s.salary+'</td></tr>'+
+ '<tr class="total"><td>TOTAL</td><td>'+salOf(s,ym)+'</td></tr>'+
  '<tr class="lm"><td>LAST MONTH BALANCE</td><td>'+(lb===null?'-':lb)+'</td></tr>'+
  '<tr><td class="ab" colspan="2">ADVANCE&nbsp; BOOK</td></tr>'+
  '<tr class="hd"><th>DATE</th><th>AMOUNT</th></tr>';
  var rl=l.some(function(e){return e.rem});
- l.forEach(function(e){h+='<tr class="en'+(rl?' rl':'')+'"><td>'+fd(e.date)+(e.rem?'&nbsp; <span class="rm">'+esc(e.rem)+'</span>':'')+'</td><td>'+e.amt+'</td></tr>'});
+ l.forEach(function(e){h+='<tr class="en'+(rl?' rl':'')+'"><td>'+fd(e.date)+(e.rem?'&nbsp; <span class="rm">'+esc(e.rem)+'</span>':'')+'</td><td>'+e.amt+(ed===true?'<br><button class="mini" style="margin:3px 2px 0" onclick="editAdv(\''+e.id+'\')">Edit</button><button class="mini del" style="margin:3px 2px 0" onclick="delAdv(\''+e.id+'\')">Delete</button>':'')+'</td></tr>'});
  if(!l.length)h+='<tr class="en"><td colspan="2" style="text-align:center;color:#777">koi advance nahi</td></tr>';
  return h+'</table></div>';
 }
@@ -917,10 +936,11 @@ function renderDb(){
 var one=list.length===1;
  $('dView').innerHTML=offNote(ym)+list.map(function(s){
   var o=one||openC[s.id];
-  return '<div class="cw"><div class="ch" onclick="tg(\''+s.id+'\')"><span>'+esc(s.name)+'</span><span id="ar_'+s.id+'">'+(o?'▲':'▼')+'</span></div><div id="cb_'+s.id+'" style="display:'+(o?'block':'none')+'">'+card(s,ym)+'</div></div>';
+  return '<div class="cw"><div class="ch" onclick="tg(\''+s.id+'\')"><span>'+esc(s.name)+'</span><span id="ar_'+s.id+'">'+(o?'▲':'▼')+'</span></div><div id="cb_'+s.id+'" style="display:'+(o?'block':'none')+'">'+card(s,ym,'abs')+'</div></div>';
  }).join('');
 }
 
+function renderAll(){try{renderDb()}catch(e){}try{renderAdv()}catch(e){}}
 load();show(4);
 </script>
 </body>
